@@ -2,10 +2,18 @@ name: Daily Stock Price Check
 
 on:
   schedule:
-    # Runs at 9:35 PM UTC = 5:35 PM ET (after US market close)
+    # 21:35 UTC is 5:35 PM Eastern in summer and 4:35 PM in winter (after the US market closes)
     # Adjust the hour if you want a different time
     - cron: "35 21 * * 1-5"
-  workflow_dispatch: {}  # lets you manually trigger it from the Actions tab to test
+  workflow_dispatch:  # lets you run it by hand from the Actions tab
+    inputs:
+      tickers:
+        description: "Tickers to check this time, like AAPL, MSFT (blank uses your saved list)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
 
 jobs:
   check-stocks:
@@ -24,6 +32,9 @@ jobs:
 
       - name: Run stock alert script
         env:
+          # What you typed in the Run workflow box, or else the TICKERS repository variable.
+          # If both are empty, the script watches SPY.
+          TICKERS: ${{ inputs.tickers || vars.TICKERS }}
           SENDER_EMAIL: ${{ secrets.SENDER_EMAIL }}
           SENDER_PASSWORD: ${{ secrets.SENDER_PASSWORD }}
           RECIPIENT_EMAIL: ${{ secrets.RECIPIENT_EMAIL }}
