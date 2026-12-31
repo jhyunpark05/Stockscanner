@@ -5,12 +5,19 @@ Daily Stock Price Change Alert Bot
 Checks a list of tickers for their daily % price change and emails you
 a summary if any stock moves beyond a set threshold.
 
+Choose the tickers in one of these ways (the first one found wins):
+  1. On the command line:      python stock_alert.py AAPL MSFT
+  2. In a TICKERS variable:    TICKERS="AAPL, MSFT" python stock_alert.py
+  3. Neither:                  it watches SPY
+
 Runs via GitHub Actions on a daily schedule (see .github/workflows/daily-check.yml)
 """
 
 import os
+import re
 import smtplib
 import ssl
+import sys
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
@@ -19,7 +26,7 @@ import yfinance as yf
 # ----------------------------
 # CONFIG — edit these as you like
 # ----------------------------
-TICKERS = ["NVDA", "DRAM", "MU", "SNDK", "HIVE", "WULF"]
+DEFAULT_TICKERS = ["SPY"]  # used only when no tickers are given
 THRESHOLD_PCT = 3.0  # only alert if a stock moves more than this % in a day
 ALWAYS_SEND_SUMMARY = True  # if True, emails a full daily summary even with no big movers
 
@@ -29,6 +36,26 @@ SMTP_PORT = 465
 SENDER_EMAIL = os.environ.get("SENDER_EMAIL")
 SENDER_PASSWORD = os.environ.get("SENDER_PASSWORD")  # Gmail App Password, not your real password
 RECIPIENT_EMAIL = os.environ.get("RECIPIENT_EMAIL")
+
+
+def parse_tickers(text):
+    """Turn "aapl, msft  brk-b" into ["AAPL", "MSFT", "BRK-B"], without repeats."""
+    tickers = []
+    for raw in re.split(r"[,\s]+", text.strip()):
+        ticker = raw.upper()
+        if not ticker:
+            continue
+        # Letters and digits, plus the symbols Yahoo uses: BRK-B, ^GSPC, EURUSD=X, 7203.T
+        if not re.fullmatch(r"\^?[A-Z0-9][A-Z0-9.=-]{0,14}", ticker):
+            raise ValueError(f"'{raw}' doesn't look like a ticker symbol.")
+        if ticker not in tickers:
+            tickers.append(ticker)
+    return tickers
+
+
+def choose_tickers(args, env):
+    """Command line first, then the TICKERS variable, then the default."""
+    return parse_tickers(" ".join(args)) or parse_tickers(env.get("TICKERS", "")) or DEFAULT_TICKERS
 
 
 def get_price_changes(tickers):
@@ -99,7 +126,12 @@ def send_email(subject, body):
 
 
 def main():
-    results = get_price_changes(TICKERS)
+    try:
+        tickers = choose_tickers(sys.argv[1:], os.environ)
+    except ValueError as e:
+        sys.exit(f"{e} Separate tickers with commas or spaces, like: AAPL, MSFT")
+
+    results = get_price_changes(tickers)
     movers = [r for r in results if "pct_change" in r and abs(r["pct_change"]) >= THRESHOLD_PCT]
 
     if not movers and not ALWAYS_SEND_SUMMARY:
