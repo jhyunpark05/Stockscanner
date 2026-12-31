@@ -2,6 +2,8 @@
 
 A small bot that checks the stocks you choose after the US market closes and emails you a summary, with big moves at the top. It runs free on GitHub Actions, so there is no server to look after.
 
+**About this project:** a personal side project I built for fun. It's free and isn't monetized.
+
 You pick the tickers. If you don't, it watches SPY, a fund that tracks the S&P 500.
 
 ```
